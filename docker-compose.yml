@@ -1,0 +1,20 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    container_name: cyberwissen-ciam-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./backend/.env.example
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: cyberwissen-ciam-react-frontend
+    ports:
+      - "3000:3000"
+    env_file:
+      - ./frontend/.env.example
+    depends_on:
+      - backend

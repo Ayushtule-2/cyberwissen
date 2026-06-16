@@ -1,0 +1,27 @@
+# Node modules
+node_modules/
+frontend/node_modules/
+
+# Python cache and environment
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.env
+.env.*
+venv/
+ENV/
+.env
+
+# VS Code
+.vscode/
+
+# Logs
+*.log
+
+# Build artifacts
+dist/
+build/
+
+# OS files
+.DS_Store
