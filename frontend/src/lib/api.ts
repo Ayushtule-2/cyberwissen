@@ -2,34 +2,104 @@ import type {
   AccessForm,
   ApiResponse,
   ConsentForm,
+  FieldError,
   IdentityForm,
   MfaForm,
   ProfileForm,
   StartResponse,
   StatusPayload,
+  SummaryPayload,
 } from "../types/onboarding";
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api/v1";
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api/v1";
+const REQUEST_TIMEOUT_MS = 15000;
+
+// Session-ownership token issued by POST /start. Kept in memory only (never in
+// localStorage) so it is not exposed to XSS-readable persistent storage.
+let sessionToken: string | null = null;
+
+export function setSessionToken(token: string | null): void {
+  sessionToken = token;
+}
+
+export class ApiError extends Error {
+  status: number;
+  fieldErrors: FieldError[];
+  correlationId: string | null;
+
+  constructor(
+    message: string,
+    status: number,
+    fieldErrors: FieldError[] = [],
+    correlationId: string | null = null
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.fieldErrors = fieldErrors;
+    this.correlationId = correlationId;
+  }
+}
+
+function parseFieldErrors(errors: unknown): FieldError[] {
+  if (Array.isArray(errors)) {
+    return errors.filter(
+      (e): e is FieldError =>
+        typeof e === "object" && e !== null && "message" in e
+    );
+  }
+  return [];
+}
 
 async function apiRequest<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<ApiResponse<T>> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      "x-correlation-id": crypto.randomUUID(),
-      ...(options.headers || {}),
-    },
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
-  if (!response.ok) {
-    const errorBody = await response.json().catch(() => null);
-    throw new Error(errorBody?.detail || "API request failed");
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "x-correlation-id": crypto.randomUUID(),
+    ...(options.headers as Record<string, string>),
+  };
+  if (sessionToken) {
+    headers["Authorization"] = `Bearer ${sessionToken}`;
   }
 
-  return response.json();
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    clearTimeout(timeout);
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new ApiError("The request timed out. Please try again.", 0);
+    }
+    throw new ApiError("Unable to reach the server. Please try again.", 0);
+  }
+  clearTimeout(timeout);
+
+  // The backend returns a consistent envelope for both success and error.
+  const body = (await response.json().catch(() => null)) as
+    | ApiResponse<T>
+    | null;
+
+  if (!response.ok || !body || body.success === false) {
+    const message = body?.message || `Request failed (${response.status})`;
+    throw new ApiError(
+      message,
+      response.status,
+      parseFieldErrors(body?.errors),
+      body?.correlationId ?? null
+    );
+  }
+
+  return body;
 }
 
 export const onboardingApi = {
@@ -71,14 +141,25 @@ export const onboardingApi = {
       method: "POST",
       body: JSON.stringify({
         application_code: payload.application_code,
-        roles: payload.roles
-          .split(",")
-          .map((role) => role.trim())
-          .filter(Boolean),
-        scopes: payload.scopes
-          .split(",")
-          .map((scope) => scope.trim())
-          .filter(Boolean),
+        roles: splitList(payload.roles),
+        scopes: splitList(payload.scopes),
       }),
     }),
+
+  complete: (onboardingId: string) =>
+    apiRequest<StatusPayload>(`/onboarding/${onboardingId}/complete`, {
+      method: "POST",
+    }),
+
+  getSummary: (onboardingId: string) =>
+    apiRequest<SummaryPayload>(`/onboarding/${onboardingId}/summary`, {
+      method: "GET",
+    }),
 };
+
+export function splitList(value: string): string[] {
+  return value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}

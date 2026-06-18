@@ -1,20 +1,44 @@
+# Values are interpolated from a root .env file (copy from .env.example).
+# Defaults keep the stack runnable out of the box in development mode; set
+# APP_ENV=production with strong SECRET_KEY/ADMIN_API_KEY to run hardened.
 services:
   backend:
     build:
       context: ./backend
+    image: cyberwissen-ciam-backend
     container_name: cyberwissen-ciam-backend
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      SECRET_KEY: ${SECRET_KEY:-dev-only-insecure-secret-change-me}
+      ADMIN_API_KEY: ${ADMIN_API_KEY:-dev-only-insecure-admin-key-change-me}
+      DATABASE_URL: ${DATABASE_URL:-sqlite+aiosqlite:////data/ciam_onboarding.db}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+    volumes:
+      - backend_data:/data
     ports:
       - "8000:8000"
-    env_file:
-      - ./backend/.env.example
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health').status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   frontend:
     build:
       context: ./frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api/v1}
+    image: cyberwissen-ciam-frontend
     container_name: cyberwissen-ciam-react-frontend
+    restart: unless-stopped
     ports:
-      - "3000:3000"
-    env_file:
-      - ./frontend/.env.example
+      - "3000:8080"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+
+volumes:
+  backend_data:

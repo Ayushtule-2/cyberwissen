@@ -1,0 +1,9 @@
+target-version = "py312"
+line-length = 100
+
+[lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E501"]  # line length is handled by the formatter, not flagged
+
+[lint.per-file-ignores]
+"tests/*" = ["E402"]  # conftest intentionally sets env before imports

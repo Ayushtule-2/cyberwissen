@@ -1,27 +1,34 @@
-# Node modules
-node_modules/
-frontend/node_modules/
+# --- Secrets / env ---
+.env
+*.env
+!.env.example
+!**/.env.example
 
-# Python cache and environment
+# --- Python ---
 __pycache__/
 *.py[cod]
-*.pyo
-*.pyd
-*.env
-.env.*
+*.egg-info/
+.venv/
 venv/
-ENV/
-.env
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.db
+*.sqlite3
 
-# VS Code
-.vscode/
-
-# Logs
-*.log
-
-# Build artifacts
+# --- Node / frontend ---
+node_modules/
 dist/
-build/
+.vite/
+npm-debug.log*
+yarn-error.log*
 
-# OS files
+# --- Editors / OS ---
+.vscode/
+.idea/
 .DS_Store
+Thumbs.db
+
+# --- Logs ---
+*.log
